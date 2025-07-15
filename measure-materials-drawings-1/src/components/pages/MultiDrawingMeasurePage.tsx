@@ -1,0 +1,248 @@
+import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useAppContext } from '@/contexts/AppContext';
+import MultiDrawingCanvas from '@/components/MultiDrawingCanvas';
+import EnhancedMeasurementsSidebar from '@/components/EnhancedMeasurementsSidebar';
+import EnhancedAreaBreakdown from '@/components/EnhancedAreaBreakdown';
+import ScaleCalibration from '@/components/ScaleCalibration';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { AnimatedCounter } from '@/components/ui/animated-counter';
+import { ArrowLeft, Download, Share2, Layers, Grid } from 'lucide-react';
+import { toast } from '@/hooks/use-toast';
+
+interface Measurement {
+  id: string;
+  points: { x: number; y: number }[];
+  type: 'area' | 'line';
+  value: number;
+  unit: string;
+  label: string;
+  color: string;
+  height?: number;
+  pixelsPerMm?: number;
+  visible?: boolean;
+  layerId?: string;
+}
+
+const MultiDrawingMeasurePage: React.FC = () => {
+  const navigate = useNavigate();
+  const { 
+    uploadedFiles, 
+    scaleOption, 
+    calibrationScale, 
+    pixelsPerMm, 
+    setCalibrationScale
+  } = useAppContext();
+  
+  const [selectedMeasurement, setSelectedMeasurement] = useState<Measurement | null>(null);
+  const [measurements, setMeasurements] = useState<Measurement[]>([]);
+  const [projectName, setProjectName] = useState('');
+  const [selectedTask, setSelectedTask] = useState('flooring');
+  const [activeTab, setActiveTab] = useState('single');
+
+  if (!uploadedFiles || !Array.isArray(uploadedFiles) || uploadedFiles.length === 0) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center">
+        <Card className="p-8 text-center max-w-md">
+          <div className="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-4">
+            <ArrowLeft className="w-8 h-8 text-blue-600" />
+          </div>
+          <h2 className="text-2xl font-bold mb-4">No Drawing Found</h2>
+          <p className="text-gray-600 mb-6">Please upload drawings first to start measuring</p>
+          <Button onClick={() => navigate('/')} className="w-full">
+            Go to Upload
+          </Button>
+        </Card>
+      </div>
+    );
+  }
+
+  const safePixelsPerMm = typeof pixelsPerMm === 'number' && !isNaN(pixelsPerMm) ? pixelsPerMm : 1;
+  const safeCalibrationScale = typeof calibrationScale === 'number' && !isNaN(calibrationScale) ? calibrationScale : 0;
+
+  // Calculate totals
+  const areas = measurements.filter(m => m.type === 'area' && m.visible !== false);
+  const lines = measurements.filter(m => m.type === 'line' && m.visible !== false);
+  const totalFloorArea = areas.reduce((sum, area) => sum + area.value, 0);
+  const totalCeilingArea = totalFloorArea;
+  const totalLength = lines.reduce((sum, line) => sum + line.value, 0);
+  
+  const avgWidth = totalFloorArea > 0 ? Math.sqrt(totalFloorArea) * 1000 : 4070;
+  const avgLength = avgWidth;
+  const avgHeight = 2600;
+
+  const handleMeasurementAdded = (measurement: Measurement) => {
+    if (!measurement || !measurement.id) return;
+    setMeasurements(prev => [...prev, { ...measurement, visible: true }]);
+    toast({
+      title: 'Measurement Added',
+      description: `${measurement.label}: ${measurement.value.toFixed(2)} ${measurement.unit}`,
+      duration: 2000
+    });
+  };
+
+  const handleMeasurementSelected = (measurement: Measurement | null) => {
+    setSelectedMeasurement(measurement);
+  };
+
+  const handleMeasurementUpdate = (id: string, updates: Partial<Measurement>) => {
+    setMeasurements(prev => 
+      prev.map(m => m.id === id ? { ...m, ...updates } : m)
+    );
+  };
+
+  const handleMeasurementDelete = (id: string) => {
+    setMeasurements(prev => prev.filter(m => m.id !== id));
+    if (selectedMeasurement?.id === id) {
+      setSelectedMeasurement(null);
+    }
+  };
+
+  const handleCalibrationChange = (newPixelsPerMm: number | string) => {
+    const validValue = typeof newPixelsPerMm === 'number' ? newPixelsPerMm : parseFloat(String(newPixelsPerMm));
+    if (!isNaN(validValue) && validValue > 0 && typeof setCalibrationScale === 'function') {
+      setCalibrationScale(validValue);
+    }
+  };
+
+  const handleExport = () => {
+    const data = {
+      projectName,
+      selectedTask,
+      measurements,
+      totals: {
+        floorArea: totalFloorArea,
+        ceilingArea: totalCeilingArea,
+        totalLength
+      },
+      timestamp: new Date().toISOString()
+    };
+    
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${projectName || 'measurements'}-${Date.now()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    
+    toast({
+      title: 'Export Complete',
+      description: 'Measurements exported successfully'
+    });
+  };
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-gray-50 to-blue-50 p-4">
+      <div className="max-w-7xl mx-auto">
+        {/* Header */}
+        <div className="flex items-center justify-between mb-6">
+          <div className="flex items-center gap-4">
+            <Button onClick={() => navigate('/')} variant="outline" size="sm">
+              <ArrowLeft className="w-4 h-4 mr-2" />
+              Back
+            </Button>
+            <div>
+              <h1 className="text-3xl font-bold text-gray-900 flex items-center gap-2">
+                <Layers className="w-8 h-8 text-blue-600" />
+                Multi-Drawing Measurements
+              </h1>
+              <p className="text-gray-600">Measure across multiple drawings simultaneously</p>
+            </div>
+          </div>
+          
+          <div className="flex items-center gap-3">
+            <Badge variant="secondary">
+              {uploadedFiles.length} Drawing{uploadedFiles.length > 1 ? 's' : ''}
+            </Badge>
+            <Button variant="outline" size="sm" onClick={handleExport}>
+              <Download className="w-4 h-4 mr-2" />
+              Export
+            </Button>
+            <Button variant="outline" size="sm">
+              <Share2 className="w-4 h-4 mr-2" />
+              Share
+            </Button>
+          </div>
+        </div>
+
+        {/* Stats Bar */}
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+          <Card className="p-4 bg-gradient-to-r from-blue-500 to-blue-600 text-white">
+            <div className="text-sm opacity-90">Total Area</div>
+            <div className="text-2xl font-bold">
+              <AnimatedCounter value={totalFloorArea + totalCeilingArea} suffix=" m²" decimals={1} />
+            </div>
+          </Card>
+          <Card className="p-4 bg-gradient-to-r from-green-500 to-green-600 text-white">
+            <div className="text-sm opacity-90">Measurements</div>
+            <div className="text-2xl font-bold">
+              <AnimatedCounter value={measurements.length} decimals={0} />
+            </div>
+          </Card>
+          <Card className="p-4 bg-gradient-to-r from-purple-500 to-purple-600 text-white">
+            <div className="text-sm opacity-90">Drawings</div>
+            <div className="text-2xl font-bold">
+              <AnimatedCounter value={uploadedFiles.length} decimals={0} />
+            </div>
+          </Card>
+          <Card className="p-4 bg-gradient-to-r from-orange-500 to-orange-600 text-white">
+            <div className="text-sm opacity-90">Total Length</div>
+            <div className="text-2xl font-bold">
+              <AnimatedCounter value={totalLength} suffix=" m" decimals={1} />
+            </div>
+          </Card>
+        </div>
+        
+        <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
+          {/* Canvas Area */}
+          <div className="lg:col-span-3 space-y-6">
+            <ScaleCalibration 
+              imageUrl={uploadedFiles[0]?.url}
+              onCalibrationChange={handleCalibrationChange}
+            />
+            
+            <MultiDrawingCanvas
+              drawings={uploadedFiles}
+              pixelsPerMm={safePixelsPerMm}
+              onMeasurementAdded={handleMeasurementAdded}
+              onMeasurementSelected={handleMeasurementSelected}
+            />
+          </div>
+          
+          {/* Sidebar */}
+          <div className="lg:col-span-1">
+            <EnhancedMeasurementsSidebar
+              measurements={measurements}
+              selectedMeasurement={selectedMeasurement}
+              onMeasurementSelect={handleMeasurementSelected}
+              onMeasurementUpdate={handleMeasurementUpdate}
+              onMeasurementDelete={handleMeasurementDelete}
+            />
+          </div>
+          
+          {/* Area Breakdown */}
+          <div className="lg:col-span-1">
+            <EnhancedAreaBreakdown
+              floorArea={totalFloorArea}
+              ceilingArea={totalCeilingArea}
+              wallMeasurements={{
+                width: avgWidth,
+                length: avgLength,
+                height: avgHeight
+              }}
+              selectedAreaColor={selectedMeasurement?.color}
+              onTaskChange={setSelectedTask}
+              onNameChange={setProjectName}
+            />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default MultiDrawingMeasurePage;
