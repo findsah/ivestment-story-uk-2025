@@ -1,0 +1,9 @@
+[build]
+  command = ""
+  publish = "cashflow_forecaster/templates"
+
+# SPA-style routing to index.html
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

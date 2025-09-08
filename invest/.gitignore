@@ -1,0 +1,39 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.pytest_cache/
+*.coverage
+.coverage*
+.pytest_cache/
+.cache/
+.venv/
+venv/
+ENV/
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Builds / Dist
+build/
+dist/
+*.egg-info/
+
+# App uploads and local data
+cashflow_forecaster/uploads/
+
+# Large documents (keep repo light)
+*.pdf
+*.pptx
+*.docx
+
+# Node
+node_modules/
+
+# Netlify/Render artifacts
+.netlify/
+render-build/
